@@ -15,29 +15,15 @@ intervals:
 
 	.text
 
-	//	.global _start
-
 	.global hello_alloc
 	.global hello_free
 	.global hello_init
 
-/* _start:
-
-	adr x1, hello
-	mov x2, hello_len
-
-	bl init
-
-	bl write
-
-	mov x1, #0
-	mov x8, #0x5D
-	svc #0*/
 hello_init:
 	stp x29, x30, [sp, #-16]!
 	mov x29, sp
 
-	mov x9, #10
+	mov x9, #8
 	bl  getStartPages
 
 	mov x1, #16384
@@ -134,57 +120,25 @@ loop2:  // Burde stifte navn
 	sub x8, x1, x2
 	str xzr, [x14, x8]
 	ret
-/*
-	mov x12, x1
-	sub x12, x12, x2
-	sub x1, x1, x2
-
-	sub x13, x12, x1
-
-	add x14, x13, x2
-	add x15, x11, x14
-
-	str x15, [x11, x13]
-
-	subs x1, x1, x2
-	cbnz x1, loop2
-
-	str xzr, [x11, x12]*/
-	ret
 
 findRightChunkForSize:  // x1 size x2 smallet chunk sizein byets
 	mov x12, #-1
 	mov x9, #0
 
+	mov x10, #2
+
+	mov x11, #1
+
 1:
-	mov  x10, #2
-	mov  x11, #1
-	subs x9, x1, x2
 
-	add  x12, x11, x12 // HUSK AT SÆT x12 til -1 før func
+	subs x9, x2, x1
+
+	add  x12, x12, x11
 	mul  x2, x2, x10
-	b.mi 1b            // findRightChunkForSize
+	b.mi 1b
 
-	mov x0, x12
+	//	mov x0, x12
 	ret
-
-getAdressAndReplace:  // x1 hotlist index x0 return adress for place
-	adrp x10, chunk_list
-	add  x10, x10, :lo12:chunk_list
-
-	ldr x0, [x10, x1, lsl #3]
-
-	ldr x11, [x0]
-
-	cbz x11, addNewMemPage
-
-	str x11, [x10, x1, lsl #3]
-
-	str xzr, [x0]
-
-	ret
-
-addNewMemPage:  // yet to implement
 
 getRawMemPageSize:  // x1 wished size x2 page size
 	mov x9, #0
@@ -199,17 +153,22 @@ getRawMemPageSize:  // x1 wished size x2 page size
 hello_alloc: // x1 size x2 align do later x3 return adress
 	stp x29, x30, [sp, #-16]!
 	mov x29, sp
+	stp x22, x23, [sp, #-16]!
+	stp x20, x21, [sp, #-16]!
+
+	subs x14, x2, x1
+	csel x1, x2, x1, gt
 
 	mov  x13, #4096
 	subs x13, x1, x13
 	b.gt 1f
 
-	subs x14, x2, x1    // maybe move size check
-	csel x1, x2, x1, gt // just changes the size to the aligment if its bigger it works i guess
-
 	mov x2, #32
 	mov x12, #-1
 	bl  findRightChunkForSize
+	mov x0, x12
+
+	//	mov x4, x12
 
 	adrp x10, chunk_list
 	add  x10, x10, :lo12:chunk_list
@@ -217,14 +176,20 @@ hello_alloc: // x1 size x2 align do later x3 return adress
 
 	ldr x20, [x10, x22, lsl #3]
 	ldr x21, [x20]
-	cbz x21, exstendPage
 
+	cbnz x21, 2f
+
+	bl exstendPage
+
+2:
 	str x21, [x10, x22, lsl #3]
 
 	str xzr, [x20]
 
 	mov x0, x20
 
+	ldp x20, x21, [sp], #16
+	ldp x22, x23, [sp], #16
 	ldp x29, x30, [sp], #16
 
 	ret
@@ -243,6 +208,8 @@ hello_alloc: // x1 size x2 align do later x3 return adress
 	mov x5, #0
 	mov x8, #222
 	svc #0
+	ldp x20, x21, [sp], #16
+	ldp x22, x23, [sp], #16
 	ldp x29, x30, [sp], #16
 	ret
 
@@ -282,11 +249,19 @@ exstendPage:  // x0 is list index
 
 	cbnz x23, 1b
 
-	mov x0, x13
-	ldp x20, x21, [sp], #16
-	ldp x22, x23, [sp], #16
+	lsl x7, x9, #3
+	mov x22, #16384
+	sub x23, x22, x2
 
-	str x0, [x21]
+	str xzr, [x13, x23]
+
+	// mov x0, x13
+	ldp x22, x23, [sp], #16
+	ldp x20, x21, [sp], #16
+
+	mov x21, x13
+
+	// str x13, [x21]
 	ret
 
 hello_free: // x1 ptr x2 size x3align il do later x4 return adress
@@ -295,11 +270,14 @@ hello_free: // x1 ptr x2 size x3align il do later x4 return adress
 
 	stp x20, x21, [sp, #-16]!
 
+	subs x14, x3, x2
+	csel x2, x3, x2, gt
+
 	mov  x13, #4096
 	subs x13, x2, x13
 	b.gt 1f
 
-	mov x20, x1 // x20 was x9
+	mov x20, x1
 
 	mov x1, x2
 	mov x2, #32
@@ -331,6 +309,7 @@ hello_free: // x1 ptr x2 size x3align il do later x4 return adress
 	mov x8, #215
 	svc #0
 
+	ldp x20, x21, [sp], #16
 	ldp x29, x30, [sp], #16
 
 	ret
@@ -351,27 +330,3 @@ giveOwnPage:  // x1 size x2 maybe aligment later it shoud not need it as its 16k
 	svc #0
 	ret
 
-write:
-	stp x29, x30, [sp, #-16]!
-	mov x29, sp
-	mov x8, #0x40
-	mov x3, #7
-	mov x0, #1
-
-	bl loop
-
-	ldp x29, x30, [sp], #16
-
-	ret
-
-loop:
-	svc  #0
-	mov  x0, #1
-	subs x3, x3, #1
-	cbnz x3, loop
-
-	ret
-
-stuck:
-
-	bl stuck
